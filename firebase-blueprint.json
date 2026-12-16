@@ -1,0 +1,251 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile, ScarFall ID link, and ScarCoin wallet summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Google account display name" },
+        "scarfallIgn": { "type": "string", "description": "Linked ScarFall in-game name" },
+        "scarfallUid": { "type": "string", "description": "Linked ScarFall numeric/alphanumeric player ID" },
+        "region": { "type": "string", "description": "Preferred matchmaking server region" },
+        "coinBalance": { "type": "integer", "description": "Available ScarCoins in wallet" },
+        "lockedCoins": { "type": "integer", "description": "Coins committed to active rooms" },
+        "totalWinnings": { "type": "integer", "description": "Lifetime ScarCoins earned from tournaments" },
+        "totalKills": { "type": "integer", "description": "Lifetime verified tournament kills" },
+        "totalWins": { "type": "integer", "description": "Lifetime tournament victories" },
+        "matchesPlayed": { "type": "integer", "description": "Total completed tournament matches" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "scarfallIgn",
+        "scarfallUid",
+        "region",
+        "coinBalance",
+        "lockedCoins",
+        "totalWinnings",
+        "totalKills",
+        "totalWins",
+        "matchesPlayed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable financial ledger record for wallet deposits, room entries, payouts, refunds, and withdrawals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "type": {
+          "type": "string",
+          "enum": ["deposit", "entry_fee", "prize_payout", "refund", "withdrawal"],
+          "description": "Ledger entry category"
+        },
+        "amount": { "type": "integer", "description": "Positive ScarCoin amount" },
+        "title": { "type": "string", "description": "Human-readable ledger summary" },
+        "gateway": {
+          "type": "string",
+          "enum": ["razorpay", "stripe", "arena"],
+          "description": "Payment processor or internal arena ledger"
+        },
+        "referenceId": { "type": "string", "description": "Gateway payment ID or arena reference" },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "pending", "verified"],
+          "description": "Transaction settlement status"
+        },
+        "tournamentId": { "type": "string", "description": "Optional related tournament document ID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" }
+      },
+      "required": ["userId", "type", "amount", "title", "gateway", "referenceId", "status", "createdAt"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Public ScarFall custom room listing.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Custom room title" },
+        "hostUid": { "type": "string", "description": "Room host Firebase Auth UID" },
+        "hostIgn": { "type": "string", "description": "Room host ScarFall IGN" },
+        "format": { "type": "string", "enum": ["solo", "duo", "squad"], "description": "Match team mode" },
+        "mapName": { "type": "string", "description": "ScarFall arena map name" },
+        "entryFee": { "type": "integer", "description": "Entry fee in ScarCoins" },
+        "prizePool": { "type": "integer", "description": "Total prize pool in ScarCoins" },
+        "perKillBonus": { "type": "integer", "description": "Bonus ScarCoins per elimination" },
+        "maxSlots": { "type": "integer", "description": "Maximum player/team slots" },
+        "filledSlots": { "type": "integer", "description": "Current joined slots" },
+        "participantUids": { "type": "array", "description": "Bounded list of joined participant UIDs" },
+        "rulesSummary": { "type": "string", "description": "Custom room rules and point scoring info" },
+        "startTimeMillis": { "type": "integer", "description": "Scheduled start time in epoch milliseconds" },
+        "status": {
+          "type": "string",
+          "enum": ["open", "live", "completed", "cancelled"],
+          "description": "Tournament lifecycle status"
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update" }
+      },
+      "required": [
+        "title",
+        "hostUid",
+        "hostIgn",
+        "format",
+        "mapName",
+        "entryFee",
+        "prizePool",
+        "perKillBonus",
+        "maxSlots",
+        "filledSlots",
+        "participantUids",
+        "rulesSummary",
+        "startTimeMillis",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TournamentEntry": {
+      "title": "TournamentEntry",
+      "description": "Player or squad registration and match result inside a custom room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Participant Firebase Auth UID" },
+        "hostUid": { "type": "string", "description": "Denormalized tournament host UID" },
+        "tournamentId": { "type": "string", "description": "Parent tournament document ID" },
+        "scarfallIgn": { "type": "string", "description": "Captain ScarFall IGN" },
+        "scarfallUid": { "type": "string", "description": "Captain ScarFall UID" },
+        "teammates": { "type": "array", "description": "Duo or squad partner IGNs (max 3)" },
+        "kills": { "type": "integer", "description": "Verified match eliminations" },
+        "placement": { "type": "integer", "description": "Final match rank" },
+        "prizeAwarded": { "type": "integer", "description": "ScarCoins awarded by host" },
+        "prizeClaimed": { "type": "boolean", "description": "Whether participant claimed awarded prize" },
+        "refundClaimed": { "type": "boolean", "description": "Whether participant claimed cancellation refund" },
+        "joinedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when joined" }
+      },
+      "required": [
+        "userId",
+        "hostUid",
+        "tournamentId",
+        "scarfallIgn",
+        "scarfallUid",
+        "teammates",
+        "kills",
+        "placement",
+        "prizeAwarded",
+        "prizeClaimed",
+        "refundClaimed",
+        "joinedAt"
+      ]
+    },
+    "RoomAccessCredentials": {
+      "title": "RoomAccessCredentials",
+      "description": "Protected custom Room ID and Password revealed only to host, verified moderators, and joined participants.",
+      "type": "object",
+      "properties": {
+        "tournamentId": { "type": "string", "description": "Parent tournament document ID" },
+        "hostUid": { "type": "string", "description": "Room host UID" },
+        "roomCode": { "type": "string", "description": "ScarFall custom Room ID" },
+        "roomPassword": { "type": "string", "description": "ScarFall custom Room Password" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update" }
+      },
+      "required": ["tournamentId", "hostUid", "roomCode", "roomPassword", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public player competitive ranking record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Player Firebase Auth UID" },
+        "scarfallIgn": { "type": "string", "description": "Player ScarFall IGN" },
+        "scarfallUid": { "type": "string", "description": "Player ScarFall UID" },
+        "region": { "type": "string", "description": "Player server region" },
+        "points": { "type": "integer", "description": "Seasonal competitive rating points" },
+        "kills": { "type": "integer", "description": "Total verified eliminations" },
+        "wins": { "type": "integer", "description": "Total victories" },
+        "matchesPlayed": { "type": "integer", "description": "Total matches played" },
+        "totalEarnings": { "type": "integer", "description": "Total ScarCoins won" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update" }
+      },
+      "required": [
+        "userId",
+        "scarfallIgn",
+        "scarfallUid",
+        "region",
+        "points",
+        "kills",
+        "wins",
+        "matchesPlayed",
+        "totalEarnings",
+        "updatedAt"
+      ]
+    },
+    "ModeratorRecord": {
+      "title": "ModeratorRecord",
+      "description": "Verified tournament moderator authorized for OCR and external bot sync pushes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authorized Moderator Firebase Auth UID" },
+        "label": { "type": "string", "description": "Role label or operator note" },
+        "addedByUid": { "type": "string", "description": "Admin UID who granted access" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" }
+      },
+      "required": ["userId", "label", "addedByUid", "createdAt"]
+    },
+    "BotSyncLog": {
+      "title": "BotSyncLog",
+      "description": "Immutable audit trail of moderator screenshot OCR and external bot sync updates.",
+      "type": "object",
+      "properties": {
+        "moderatorUid": { "type": "string", "description": "Moderator UID who committed the sync" },
+        "tournamentId": { "type": "string", "description": "Target tournament document ID" },
+        "source": {
+          "type": "string",
+          "enum": ["ocr_screenshot", "bot_webhook", "manual_json"],
+          "description": "Sync channel source"
+        },
+        "summary": { "type": "string", "description": "Human-readable sync summary" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" }
+      },
+      "required": ["moderatorUid", "tournamentId", "source", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profile and wallet summary scoped strictly to the owner."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Append-only wallet ledger entries for the authenticated user."
+    },
+    "/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/Tournament" },
+      "description": "Community custom rooms browseable by signed-in players."
+    },
+    "/tournaments/{tournamentId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/TournamentEntry" },
+      "description": "Joined players/squads and match placements for a custom room."
+    },
+    "/tournaments/{tournamentId}/roomAccess/{docId}": {
+      "schema": { "$ref": "#/entities/RoomAccessCredentials" },
+      "description": "Protected Room ID and Password credentials accessible to host, moderators, and joined participants."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public competitive leaderboard rankings."
+    },
+    "/moderators/{userId}": {
+      "schema": { "$ref": "#/entities/ModeratorRecord" },
+      "description": "Verified moderator UIDs authorized to sync live tournament telemetry."
+    },
+    "/botSyncLogs/{logId}": {
+      "schema": { "$ref": "#/entities/BotSyncLog" },
+      "description": "Immutable audit log of live room sync updates."
+    }
+  }
+}

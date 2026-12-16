@@ -1,0 +1,6 @@
+{
+  "name": "ScarDrop",
+  "description": "Community ScarFall esports tournament app with custom Solo/Duo/Squad rooms, real-time leaderboards, ScarFall ID linking, and a secure virtual coin wallet with Razorpay/Stripe gateway integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

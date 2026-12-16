@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">ScarDrop</string>
+    <string name="nav_arena">Arena</string>
+    <string name="nav_leaderboard">Ranks</string>
+    <string name="nav_wallet">Vault</string>
+    <string name="nav_profile">Operator</string>
+    <string name="auth_title">SCARDROP ARENA</string>
+    <string name="auth_subtitle">Custom ScarFall tournaments, protected room drops, and verified ScarCoin payouts.</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="action_host_room">Host Room</string>
+    <string name="action_add_coins">Add Coins</string>
+    <string name="action_withdraw">Withdraw</string>
+    <string name="action_join_match">Join Match</string>
+    <string name="action_link_scarfall">Link ScarFall ID</string>
+</resources>

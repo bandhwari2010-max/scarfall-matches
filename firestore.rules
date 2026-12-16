@@ -1,0 +1,445 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email == 'bandhwari2010@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isModerator() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/moderators/$(request.auth.uid)));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.scarfallIgn is string && data.scarfallIgn.size() <= 24 &&
+             data.scarfallUid is string && data.scarfallUid.size() <= 24 &&
+             data.region is string && data.region.size() >= 2 && data.region.size() <= 24 &&
+             data.coinBalance is int && data.coinBalance >= 0 && data.coinBalance <= 10000000 &&
+             data.lockedCoins is int && data.lockedCoins >= 0 && data.lockedCoins <= 10000000 &&
+             data.totalWinnings is int && data.totalWinnings >= 0 && data.totalWinnings <= 100000000 &&
+             data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 1000000 &&
+             data.totalWins is int && data.totalWins >= 0 && data.totalWins <= 100000 &&
+             data.matchesPlayed is int && data.matchesPlayed >= 0 && data.matchesPlayed <= 100000;
+    }
+
+    function isValidTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.type in ['deposit', 'entry_fee', 'prize_payout', 'refund', 'withdrawal'] &&
+             data.amount is int && data.amount >= 1 && data.amount <= 1000000 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.gateway in ['razorpay', 'stripe', 'arena'] &&
+             data.referenceId is string && data.referenceId.size() >= 1 && data.referenceId.size() <= 100 &&
+             data.status in ['completed', 'pending', 'verified'] &&
+             (!('tournamentId' in data) || (data.tournamentId is string && data.tournamentId.size() <= 128));
+    }
+
+    function isValidTournament(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 80 &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.hostIgn is string && data.hostIgn.size() >= 2 && data.hostIgn.size() <= 30 &&
+             data.format in ['solo', 'duo', 'squad'] &&
+             data.mapName is string && data.mapName.size() >= 2 && data.mapName.size() <= 40 &&
+             data.entryFee is int && data.entryFee >= 0 && data.entryFee <= 50000 &&
+             data.prizePool is int && data.prizePool >= 0 && data.prizePool <= 500000 &&
+             data.perKillBonus is int && data.perKillBonus >= 0 && data.perKillBonus <= 10000 &&
+             data.maxSlots is int && data.maxSlots >= 2 && data.maxSlots <= 100 &&
+             data.filledSlots is int && data.filledSlots >= 0 && data.filledSlots <= data.maxSlots &&
+             data.participantUids is list && data.participantUids.size() <= 100 &&
+             (data.participantUids.size() == 0 || data.participantUids[0] is string) &&
+             data.rulesSummary is string && data.rulesSummary.size() <= 400 &&
+             data.startTimeMillis is int && data.startTimeMillis >= 0 &&
+             data.status in ['open', 'live', 'completed', 'cancelled'];
+    }
+
+    function isValidEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.tournamentId is string && data.tournamentId.size() >= 1 && data.tournamentId.size() <= 128 &&
+             data.scarfallIgn is string && data.scarfallIgn.size() >= 2 && data.scarfallIgn.size() <= 24 &&
+             data.scarfallUid is string && data.scarfallUid.size() >= 2 && data.scarfallUid.size() <= 24 &&
+             data.teammates is list && data.teammates.size() <= 3 &&
+             (data.teammates.size() == 0 || data.teammates[0] is string) &&
+             data.kills is int && data.kills >= 0 && data.kills <= 99 &&
+             data.placement is int && data.placement >= 0 && data.placement <= 100 &&
+             data.prizeAwarded is int && data.prizeAwarded >= 0 && data.prizeAwarded <= 500000 &&
+             data.prizeClaimed is bool &&
+             data.refundClaimed is bool;
+    }
+
+    function isValidRoomAccess(data) {
+      return data.tournamentId is string && data.tournamentId.size() >= 1 && data.tournamentId.size() <= 128 &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.roomCode is string && data.roomCode.size() >= 1 && data.roomCode.size() <= 32 &&
+             data.roomPassword is string && data.roomPassword.size() >= 1 && data.roomPassword.size() <= 32;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.scarfallIgn is string && data.scarfallIgn.size() >= 2 && data.scarfallIgn.size() <= 24 &&
+             data.scarfallUid is string && data.scarfallUid.size() >= 2 && data.scarfallUid.size() <= 24 &&
+             data.region is string && data.region.size() >= 2 && data.region.size() <= 24 &&
+             data.points is int && data.points >= 0 && data.points <= 10000000 &&
+             data.kills is int && data.kills >= 0 && data.kills <= 1000000 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
+             data.matchesPlayed is int && data.matchesPlayed >= 0 && data.matchesPlayed <= 100000 &&
+             data.totalEarnings is int && data.totalEarnings >= 0 && data.totalEarnings <= 100000000;
+    }
+
+    function isValidModerator(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 60 &&
+             data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128;
+    }
+
+    function isValidBotSyncLog(data) {
+      return data.moderatorUid is string && data.moderatorUid.size() >= 1 && data.moderatorUid.size() <= 128 &&
+             data.tournamentId is string && data.tournamentId.size() >= 1 && data.tournamentId.size() <= 128 &&
+             data.source in ['ocr_screenshot', 'bot_webhook', 'manual_json'] &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 200;
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'scarfallIgn', 'scarfallUid', 'region',
+                         'coinBalance', 'lockedCoins', 'totalWinnings', 'totalKills',
+                         'totalWins', 'matchesPlayed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'scarfallIgn', 'scarfallUid', 'region',
+                         'coinBalance', 'lockedCoins', 'totalWinnings', 'totalKills',
+                         'totalWins', 'matchesPlayed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().coinBalance == 0 &&
+                       incoming().lockedCoins == 0 &&
+                       incoming().totalWinnings == 0 &&
+                       incoming().totalKills == 0 &&
+                       incoming().totalWins == 0 &&
+                       incoming().matchesPlayed == 0 &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'scarfallIgn', 'scarfallUid', 'region', 'updatedAt'
+                         ]) ||
+                         (
+                           incoming().coinBalance <= existing().coinBalance + 50000 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'coinBalance', 'lockedCoins', 'totalWinnings', 'totalKills',
+                             'totalWins', 'matchesPlayed', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if false;
+
+      // --- /users/{userId}/transactions/{txId} ---
+      match /transactions/{txId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(txId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'type', 'amount', 'title', 'gateway', 'referenceId', 'status', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'type', 'amount', 'title', 'gateway', 'referenceId', 'status', 'tournamentId', 'createdAt'
+                         ]) &&
+                         isValidTransaction(incoming()) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // --- /tournaments/{tournamentId} ---
+    match /tournaments/{tournamentId} {
+      allow get: if isSignedIn() && isValidId(tournamentId);
+      allow list: if isSignedIn() && existing().status in ['open', 'live', 'completed', 'cancelled'];
+
+      allow create: if isSignedIn() &&
+                       isValidId(tournamentId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'title', 'hostUid', 'hostIgn', 'format', 'mapName', 'entryFee',
+                         'prizePool', 'perKillBonus', 'maxSlots', 'filledSlots',
+                         'participantUids', 'rulesSummary', 'startTimeMillis', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'hostUid', 'hostIgn', 'format', 'mapName', 'entryFee',
+                         'prizePool', 'perKillBonus', 'maxSlots', 'filledSlots',
+                         'participantUids', 'rulesSummary', 'startTimeMillis', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().filledSlots == 0 &&
+                       incoming().participantUids.size() == 0 &&
+                       incoming().status == 'open' &&
+                       isValidTournament(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(tournamentId) &&
+                       isValidTournament(incoming()) &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         // Action 1: Player joins open room
+                         (
+                           existing().status == 'open' &&
+                           existing().filledSlots < existing().maxSlots &&
+                           !(request.auth.uid in existing().participantUids) &&
+                           (request.auth.uid in incoming().participantUids) &&
+                           incoming().participantUids.size() == existing().participantUids.size() + 1 &&
+                           incoming().filledSlots == existing().filledSlots + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'filledSlots', 'updatedAt'])
+                         ) ||
+                         // Action 2: Host updates non-terminal room status/details
+                         (
+                           existing().hostUid == request.auth.uid &&
+                           !(existing().status in ['completed', 'cancelled']) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'title', 'rulesSummary', 'startTimeMillis', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: Verified Moderator pushes live room sync telemetry
+                         (
+                           isModerator() &&
+                           !(existing().status in ['completed', 'cancelled']) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'filledSlots', 'title', 'rulesSummary', 'startTimeMillis', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(tournamentId) &&
+                       existing().hostUid == request.auth.uid &&
+                       existing().filledSlots == 0;
+
+      // --- /tournaments/{tournamentId}/entries/{entryId} ---
+      match /entries/{entryId} {
+        allow get: if isSignedIn() && isValidId(tournamentId) && isValidId(entryId);
+        allow list: if isSignedIn() && existing().tournamentId == tournamentId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(tournamentId) &&
+                         isValidId(entryId) &&
+                         entryId == request.auth.uid &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().tournamentId == tournamentId &&
+                         incoming().keys().hasAll([
+                           'userId', 'hostUid', 'tournamentId', 'scarfallIgn', 'scarfallUid',
+                           'teammates', 'kills', 'placement', 'prizeAwarded',
+                           'prizeClaimed', 'refundClaimed', 'joinedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'hostUid', 'tournamentId', 'scarfallIgn', 'scarfallUid',
+                           'teammates', 'kills', 'placement', 'prizeAwarded',
+                           'prizeClaimed', 'refundClaimed', 'joinedAt'
+                         ]) &&
+                         incoming().kills == 0 &&
+                         incoming().placement == 0 &&
+                         incoming().prizeAwarded == 0 &&
+                         incoming().prizeClaimed == false &&
+                         incoming().refundClaimed == false &&
+                         isValidEntry(incoming()) &&
+                         incoming().joinedAt is timestamp && incoming().joinedAt <= request.time &&
+                         exists(/databases/$(database)/documents/tournaments/$(tournamentId)) &&
+                         get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.hostUid == incoming().hostUid;
+
+        allow update: if isSignedIn() &&
+                         isValidId(tournamentId) &&
+                         isValidId(entryId) &&
+                         isValidEntry(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().hostUid == existing().hostUid &&
+                         incoming().tournamentId == existing().tournamentId &&
+                         incoming().joinedAt == existing().joinedAt &&
+                         (
+                           // Action 1: Host or Verified Moderator updates kills, placement, prizeAwarded
+                           (
+                             (existing().hostUid == request.auth.uid || isModerator()) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['kills', 'placement', 'prizeAwarded'])
+                           ) ||
+                           // Action 2: Participant claims awarded prize
+                           (
+                             existing().userId == request.auth.uid &&
+                             existing().prizeAwarded > 0 &&
+                             existing().prizeClaimed == false &&
+                             incoming().prizeClaimed == true &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['prizeClaimed'])
+                           ) ||
+                           // Action 3: Participant claims cancellation refund
+                           (
+                             existing().userId == request.auth.uid &&
+                             existing().refundClaimed == false &&
+                             incoming().refundClaimed == true &&
+                             get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == 'cancelled' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['refundClaimed'])
+                           )
+                         );
+
+        allow delete: if false;
+      }
+
+      // --- /tournaments/{tournamentId}/roomAccess/{docId} ---
+      match /roomAccess/{docId} {
+        allow get: if isSignedIn() &&
+                      isValidId(tournamentId) &&
+                      docId == 'credentials' &&
+                      (
+                        existing().hostUid == request.auth.uid ||
+                        isModerator() ||
+                        request.auth.uid in get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.participantUids
+                      );
+        allow list: if false;
+
+        allow create: if isSignedIn() &&
+                         isValidId(tournamentId) &&
+                         docId == 'credentials' &&
+                         incoming().hostUid == request.auth.uid &&
+                         incoming().tournamentId == tournamentId &&
+                         incoming().keys().hasAll(['tournamentId', 'hostUid', 'roomCode', 'roomPassword', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['tournamentId', 'hostUid', 'roomCode', 'roomPassword', 'updatedAt']) &&
+                         isValidRoomAccess(incoming()) &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         existsAfter(/databases/$(database)/documents/tournaments/$(tournamentId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(tournamentId) &&
+                         docId == 'credentials' &&
+                         (existing().hostUid == request.auth.uid || isModerator()) &&
+                         incoming().hostUid == existing().hostUid &&
+                         incoming().tournamentId == existing().tournamentId &&
+                         isValidRoomAccess(incoming()) &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['roomCode', 'roomPassword', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    // --- /leaderboard/{userId} ---
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().points >= 0;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'scarfallIgn', 'scarfallUid', 'region',
+                         'points', 'kills', 'wins', 'matchesPlayed', 'totalEarnings', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'scarfallIgn', 'scarfallUid', 'region',
+                         'points', 'kills', 'wins', 'matchesPlayed', 'totalEarnings', 'updatedAt'
+                       ]) &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'scarfallIgn', 'scarfallUid', 'region',
+                         'points', 'kills', 'wins', 'matchesPlayed', 'totalEarnings', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+    }
+
+    // --- /moderators/{userId} ---
+    match /moderators/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin() && existing().userId >= '';
+
+      allow create: if isBootstrappedAdmin() &&
+                       isValidId(userId) &&
+                       incoming().userId == userId &&
+                       incoming().addedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'label', 'addedByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'label', 'addedByUid', 'createdAt']) &&
+                       isValidModerator(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(userId);
+    }
+
+    // --- /botSyncLogs/{logId} ---
+    match /botSyncLogs/{logId} {
+      allow get: if isModerator() && isValidId(logId);
+      allow list: if isModerator() && existing().source in ['ocr_screenshot', 'bot_webhook', 'manual_json'];
+
+      allow create: if isModerator() &&
+                       isValidId(logId) &&
+                       incoming().moderatorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['moderatorUid', 'tournamentId', 'source', 'summary', 'createdAt']) &&
+                       incoming().keys().hasOnly(['moderatorUid', 'tournamentId', 'source', 'summary', 'createdAt']) &&
+                       isValidBotSyncLog(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}
