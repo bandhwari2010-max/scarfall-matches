@@ -1,21 +1,39 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ScarDrop R8 / ProGuard Keep Rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve line numbers for readable crash stack traces
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+-keepattributes Signature,*Annotation*,EnclosingMethod,InnerClasses
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve @Keep annotated classes (Firestore models & DTOs)
+-keep class androidx.annotation.Keep
+-keep @androidx.annotation.Keep class * {
+    <fields>;
+    <init>(...);
+    <methods>;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Preserve Firestore data models and enum wire values
+-keepclassmembers class com.example.data.model.** { *; }
+-keep enum com.example.data.model.** { *; }
+
+# Preserve Retrofit interfaces, Moshi DTOs, and KSP-generated JsonAdapters
+-keep interface com.example.data.payment.PaymentGatewayApi { *; }
+-keep interface com.example.data.sync.BotSyncApi { *; }
+-keepclassmembers class com.example.data.payment.** { *; }
+-keepclassmembers class com.example.data.sync.** { *; }
+-keepclassmembers class * implements com.squareup.moshi.JsonAdapter {
+    public <init>(com.squareup.moshi.Moshi);
+    public <init>(...);
+}
+-keepnames class com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+
+# Preserve BuildConfig fields injected via Secrets Gradle Plugin
+-keep class com.example.BuildConfig { *; }
+
+# Suppress optional reflection warnings from OkHttp / Retrofit / Play Services
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn retrofit2.**
+-dontwarn javax.annotation.**
+-dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
